@@ -165,18 +165,28 @@
     out.setCreator('Foldline');
     out.setProducer('Foldline (pdf-lib)');
 
-    // 每個原始頁面只嵌入一次（Form XObject，保留向量內容）
+    // 每個原始頁面只嵌入一次（Form XObject，保留向量內容）。
+    // 必須「一次」用 embedPages 嵌入全部頁面：pdf-lib 會共用同一個物件複製器，
+    // 多頁共用的字型、圖片只複製一份。若逐頁呼叫 embedPage，每頁都會各複製一份，
+    // 輸出檔案會膨脹成原檔的好幾倍（例如內嵌中文字型的 PDF）。
     var infos = srcPages.map(function (p) { return displayedBox(PDFLib, p, options); });
-    var embedded = new Array(n);
-    for (var k = 0; k < n; k++) {
-      var b = infos[k].box;
-      try {
-        embedded[k] = await out.embedPage(srcPages[k], {
-          left: b.x, bottom: b.y, right: b.x + b.width, top: b.y + b.height
-        });
-      } catch (err) {
-        throw FoldlineError('第 ' + (k + 1) + ' 頁無法處理，PDF 可能已損毀。（' + (err && err.message ? err.message : err) + '）');
+    var boxes = infos.map(function (info) {
+      var b = info.box;
+      return { left: b.x, bottom: b.y, right: b.x + b.width, top: b.y + b.height };
+    });
+    var embedded;
+    try {
+      embedded = await out.embedPages(srcPages, boxes);
+    } catch (err) {
+      // 找出是哪一頁有問題，讓錯誤訊息更具體
+      for (var k = 0; k < n; k++) {
+        try {
+          await (await PDFLib.PDFDocument.create()).embedPage(srcPages[k], boxes[k]);
+        } catch (pageErr) {
+          throw FoldlineError('第 ' + (k + 1) + ' 頁無法處理，PDF 可能已損毀。（' + (pageErr && pageErr.message ? pageErr.message : pageErr) + '）');
+        }
       }
+      throw FoldlineError('PDF 頁面無法處理，檔案可能已損毀。（' + (err && err.message ? err.message : err) + '）');
     }
 
     var ops = PDFLib;
