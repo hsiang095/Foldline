@@ -88,6 +88,11 @@ node tests/imposition.test.js
 
 專案沒有建置步驟，根目錄的 `.nojekyll` 讓 GitHub Pages 直接提供原始檔案。
 
+## 原始碼與更新紀錄
+
+- 原始碼：https://github.com/hsiang095/Foldline
+- 版本更新紀錄：網頁上方的「更新紀錄」分頁（`index.html` 中的 `#panel-changelog`）
+
 ## 授權
 
 MIT License，見 [LICENSE](LICENSE)。

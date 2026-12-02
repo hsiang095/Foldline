@@ -366,8 +366,8 @@
   }
   $('useTest').addEventListener('click', loadTestPdf);
 
-  // ---------- 分頁（#tool / #print） ----------
-  var TABS = ['tool', 'print'];
+  // ---------- 分頁（#tool / #print / #changelog） ----------
+  var TABS = ['tool', 'print', 'changelog'];
   function showTab(name) {
     if (TABS.indexOf(name) === -1) name = 'tool';
     TABS.forEach(function (t) {
