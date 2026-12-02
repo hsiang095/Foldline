@@ -234,10 +234,9 @@
   footer { color: var(--muted); font-size: .82rem; text-align: center; margin-top: 2.5rem; }
   footer a { color: inherit; }
 
-  /* ---------- 窄螢幕：改成單欄，設定在上 ---------- */
+  /* ---------- 窄螢幕：改成單欄，預覽在上、設定在下 ---------- */
   @media (max-width: 960px) {
     .layout { grid-template-columns: minmax(0, 1fr); }
-    .settings { order: -1; }
     .preview { position: static; max-height: none; }
     .empty { min-height: 260px; }
   }
@@ -282,7 +281,7 @@
 
         <div class="empty" id="empty">
           <div class="ghost" aria-hidden="true"><span>8</span><span>1</span></div>
-          <p>從右側選擇 PDF 後，這裡會顯示每一張 A4 紙正反面的頁序。</p>
+          <p>選擇 PDF 後，這裡會顯示每一張 A4 紙正反面的頁序。</p>
           <p>還沒有檔案？<button class="linkbtn" id="useTest" type="button">載入測試用 PDF</button>（8 頁）看看效果。</p>
         </div>
 
