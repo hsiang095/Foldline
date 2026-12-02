@@ -77,15 +77,6 @@ python3 -m http.server 8000
 node tests/imposition.test.js
 ```
 
-## 部署到 GitHub Pages
-
-1. 把整個專案 push 到 GitHub repository 的 `main` 分支（檔案放在根目錄）。
-2. 到 repository 的 **Settings → Pages**。
-3. **Source** 選 **Deploy from a branch**，Branch 選 **`main`**，資料夾選 **`/ (root)`**，按 Save。
-4. 等一兩分鐘，網址會是 `https://<你的帳號>.github.io/<repository 名稱>/`。
-
-專案沒有建置步驟，根目錄的 `.nojekyll` 讓 GitHub Pages 直接提供原始檔案。
-
 ## 原始碼與更新紀錄
 
 - 原始碼：https://github.com/hsiang095/Foldline
