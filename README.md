@@ -77,11 +77,6 @@ python3 -m http.server 8000
 node tests/imposition.test.js
 ```
 
-## 原始碼與更新紀錄
-
-- 原始碼：https://github.com/hsiang095/Foldline
-- 版本更新紀錄：網頁上方的「更新紀錄」分頁（`index.html` 中的 `#panel-changelog`）
-
 ## 授權
 
 MIT License，見 [LICENSE](LICENSE)。
