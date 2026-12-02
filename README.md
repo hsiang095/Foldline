@@ -1,6 +1,4 @@
-# Foldline
-
-### [Foldline](https://hsiang095.github.io/Foldline/)
+# [Foldline](https://hsiang095.github.io/Foldline/)
 
 Foldline 是一個純前端的 PDF 小冊子拼版工具。上傳一份一般頁序的 PDF，它會在瀏覽器裡把頁面重新排列成騎馬釘小冊子的拼版，輸出 A4 橫向、每面兩頁的新 PDF。雙面列印、整疊對摺、沿摺線釘兩針，就是頁序正確的 A5 小冊子。
 
