@@ -1,0 +1,403 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- 安全性：只允許載入本站的腳本、禁止 eval、禁止任何對外連線（PDF 不可能被送出） -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; worker-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Foldline — PDF 小冊子拼版</title>
+<meta name="description" content="在瀏覽器內把 PDF 拼成騎馬釘小冊子，檔案不會上傳。">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M4 6h11l1 2 1-2h11v20H17l-1 2-1-2H4z' fill='%232563eb'/%3E%3Cpath d='M16 8v18' stroke='%23fff' stroke-width='1.5' stroke-dasharray='2 2'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #f2f5f9;
+    --card: #ffffff;
+    --ink: #1a1f27;
+    --muted: #5f6b7a;
+    --line: #dce3ec;
+    --accent: #2563eb;
+    --accent-ink: #ffffff;
+    --accent-soft: #e5eefc;
+    --paper: #fafbfd;
+    --ok: #2e7d4f;
+    --err: #b3261e;
+    --err-soft: #fbe9e7;
+    --radius: 12px;
+    --bar-h: 64px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #12151a;
+      --card: #1a1e25;
+      --ink: #e8edf4;
+      --muted: #9aa5b4;
+      --line: #2c333e;
+      --accent: #6b9cff;
+      --accent-ink: #0f1420;
+      --accent-soft: #1d2a45;
+      --paper: #222832;
+      --ok: #6fcf97;
+      --err: #ff8a80;
+      --err-soft: #3a1f1c;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 15px/1.6 system-ui, -apple-system, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+  }
+  [hidden] { display: none !important; }
+
+  /* ---------- 頂部導覽 ---------- */
+  .topbar {
+    position: sticky; top: 0; z-index: 10; height: var(--bar-h);
+    background: var(--card); border-bottom: 1px solid var(--line);
+  }
+  .topbar .inner {
+    max-width: 1480px; height: 100%; margin: 0 auto; padding: 0 2rem;
+    display: flex; align-items: center; gap: 2.5rem;
+  }
+  .brand { display: flex; align-items: baseline; gap: .9rem; white-space: nowrap; }
+  .brand b { font-size: 1.45rem; letter-spacing: -.02em; }
+  .brand b span { color: var(--accent); }
+  .brand small { color: var(--muted); font-size: .9rem; }
+  nav.tabs { display: flex; gap: .25rem; height: 100%; }
+  nav.tabs a {
+    display: flex; align-items: center; padding: 0 1rem; height: 100%;
+    color: var(--muted); text-decoration: none; font-weight: 600;
+    border-bottom: 2px solid transparent; margin-bottom: -1px;
+  }
+  nav.tabs a:hover { color: var(--ink); }
+  nav.tabs a[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); }
+  .privacy { margin-left: auto; font-size: .85rem; color: var(--muted); white-space: nowrap; }
+
+  main { max-width: 1480px; margin: 0 auto; padding: 1.75rem 2rem 3rem; }
+
+  /* ---------- 兩欄 ---------- */
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: 1.75rem; align-items: start; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 1.25rem 1.4rem; }
+  .card + .card { margin-top: 1.25rem; }
+  h2 { font-size: 1.05rem; margin: 0 0 1rem; }
+
+  /* 左欄：預覽 */
+  .preview {
+    position: sticky; top: calc(var(--bar-h) + 1.75rem);
+    max-height: calc(100vh - var(--bar-h) - 3.5rem); overflow: auto;
+    display: flex; flex-direction: column;
+  }
+  .preview-head { display: flex; align-items: baseline; gap: 1rem; flex-wrap: wrap; margin-bottom: 1rem; }
+  .preview-head h2 { margin: 0; }
+  .preview-head .stats { color: var(--muted); font-size: .9rem; }
+  .preview-head .stats b { color: var(--ink); }
+  .sheets { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 560px), 1fr)); gap: 1rem; }
+  .sheet { background: var(--bg); border-radius: 10px; padding: .75rem .85rem .9rem; }
+  .sheet .name { font-weight: 600; font-size: .9rem; margin-bottom: .4rem; }
+  .sheet .pair { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
+  .side .cap { font-size: .78rem; color: var(--muted); margin-bottom: .25rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .paper {
+    display: grid; grid-template-columns: 1fr 1fr; aspect-ratio: 297 / 210;
+    border: 1px solid var(--line); border-radius: 4px; background: var(--paper); position: relative;
+    box-shadow: 0 1px 2px rgba(0,0,0,.05);
+  }
+  .paper::after { content: ""; position: absolute; left: 50%; top: 6%; bottom: 6%; border-left: 1px dashed var(--line); }
+  .pg { position: relative; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 1.45rem; overflow: hidden; }
+  .pg img.thumb {
+    position: absolute; inset: 5%; width: 90%; height: 90%; object-fit: contain;
+    filter: drop-shadow(0 0 .5px rgba(0,0,0,.45)) drop-shadow(0 1px 2px rgba(0,0,0,.12));
+  }
+  .pg.has-thumb .num {
+    position: absolute; right: 6px; bottom: 6px; z-index: 1;
+    font-size: .72rem; line-height: 1; padding: .3em .55em; border-radius: 999px;
+    background: var(--accent); color: var(--accent-ink);
+  }
+  .pg.blank { color: var(--muted); font-weight: 400; font-size: .85rem; }
+  /* 長邊翻頁的背面：頁面內容倒置，但角落頁碼保持正向方便閱讀 */
+  .pg.flip img.thumb, .pg.flip .num, .pg.flip.blank { transform: rotate(180deg); }
+  .pg.flip.has-thumb .num { transform: none; }
+  .preview-note { color: var(--muted); font-size: .85rem; margin: 1.1rem 0 0; }
+
+  .empty {
+    flex: 1; min-height: 420px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; gap: .75rem; color: var(--muted); border: 2px dashed var(--line); border-radius: var(--radius); padding: 2rem;
+  }
+  .empty .ghost { display: grid; grid-template-columns: 1fr 1fr; width: 220px; aspect-ratio: 297 / 210; border: 1px solid var(--line); border-radius: 4px; background: var(--paper); position: relative; margin-bottom: .5rem; }
+  .empty .ghost::after { content: ""; position: absolute; left: 50%; top: 8%; bottom: 8%; border-left: 1px dashed var(--line); }
+  .empty .ghost span { display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 1.4rem; opacity: .35; }
+  .empty p { margin: 0; }
+
+  /* 右欄：設定 */
+  .drop {
+    display: block; border: 2px dashed var(--line); border-radius: 10px;
+    padding: 1.4rem 1rem; text-align: center; cursor: pointer; transition: border-color .15s, background .15s; position: relative;
+  }
+  .drop:hover, .drop.drag { border-color: var(--accent); background: var(--accent-soft); }
+  .drop strong { display: block; }
+  .drop small { color: var(--muted); }
+  .drop input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+  .drop:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .linkbtn { background: none; border: 0; padding: 0; min-height: 0; color: var(--accent); font-weight: 600; cursor: pointer; font: inherit; text-decoration: underline; text-underline-offset: 3px; }
+  .filebar { display: flex; align-items: center; gap: .5rem; justify-content: flex-end; }
+  .filebar .badge { margin-right: auto; background: var(--accent-soft); color: var(--accent); font-size: .8rem; font-weight: 600; padding: .2rem .6rem; border-radius: 999px; }
+  button.small, .btn.small { min-height: 2.1rem; padding: .3rem .9rem; font-size: .88rem; }
+  label.btn { cursor: pointer; }
+
+  .info { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; margin: 1rem 0 0; }
+  .info div { background: var(--bg); border-radius: 8px; padding: .45rem .7rem; min-width: 0; }
+  .info div.wide { grid-column: 1 / -1; }
+  .info dt { font-size: .78rem; color: var(--muted); }
+  .info dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+
+  .msg { margin-top: 1rem; padding: .7rem 1rem; border-radius: 8px; }
+  .msg.error { background: var(--err-soft); color: var(--err); }
+
+  .group { padding: 1rem 0; border-top: 1px solid var(--line); }
+  .group:first-of-type { border-top: 0; padding-top: 0; }
+  .group-title { font-weight: 600; margin: 0 0 .5rem; display: block; }
+  .hint { color: var(--muted); font-size: .82rem; margin: .35rem 0 0; }
+  .seg { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; }
+  .seg label { position: relative; cursor: pointer; }
+  .seg input { position: absolute; opacity: 0; }
+  .seg span { display: block; text-align: center; padding: .5rem .4rem; font-size: .92rem; }
+  .seg span small { display: block; color: var(--muted); font-size: .75rem; }
+  .seg label + label span { border-left: 1px solid var(--line); }
+  .seg input:checked + span { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .seg input:checked + span small { color: var(--accent); }
+  .seg input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: -2px; }
+  label.row { display: flex; align-items: center; gap: .5rem; margin: .25rem 0; cursor: pointer; }
+  input[type=checkbox] { width: 1.05rem; height: 1.05rem; accent-color: var(--accent); margin: 0; flex: none; }
+  input[type=number], select {
+    font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line);
+    border-radius: 8px; padding: .35rem .55rem; width: 100%; min-width: 0; min-height: 2.25rem;
+  }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
+  .field label { display: block; font-size: .85rem; margin-bottom: .2rem; }
+  .unit { display: flex; align-items: center; gap: .4rem; color: var(--muted); font-size: .85rem; white-space: nowrap; }
+  .crop { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .4rem; margin-top: .5rem; }
+  .crop label { font-size: .75rem; color: var(--muted); }
+
+  .actions {
+    position: sticky; bottom: 0; margin: 1rem -1.4rem -1.25rem; padding: 1rem 1.4rem 1.1rem;
+    display: grid; gap: .6rem; background: var(--card); border-top: 1px solid var(--line);
+    border-radius: 0 0 var(--radius) var(--radius);
+  }
+  button, a.btn, label.btn {
+    font: inherit; font-weight: 600; border-radius: 10px; padding: .7rem 1.2rem; cursor: pointer;
+    border: 1px solid var(--line); background: var(--card); color: var(--ink); text-decoration: none;
+    display: inline-flex; align-items: center; justify-content: center; gap: .45rem; min-height: 2.75rem;
+  }
+  button.primary, a.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  a.btn.ok { background: var(--ok); color: #fff; border-color: var(--ok); overflow-wrap: anywhere; text-align: center; }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  #status { font-size: .88rem; color: var(--muted); text-align: center; min-height: 1.4em; }
+  #status .done { color: var(--ok); }
+  .spinner {
+    width: 1em; height: 1em; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent;
+    animation: spin .8s linear infinite; display: inline-block; vertical-align: -2px;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 3s; } }
+
+  /* ---------- 列印說明分頁 ---------- */
+  .guide { max-width: 860px; margin: 0 auto; }
+  .guide .card { padding: 1.5rem 1.75rem; }
+  .guide h2 { font-size: 1.15rem; }
+  .guide h3 { font-size: 1rem; margin: 1.4rem 0 .4rem; }
+  .guide ol, .guide ul { padding-left: 1.3rem; margin: .3rem 0; }
+  .guide li { margin: .35rem 0; }
+  .callout { border-left: 3px solid var(--accent); padding: .5rem 1rem; margin: 1rem 0; background: var(--bg); border-radius: 0 8px 8px 0; }
+
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .opts .unit input { max-width: 9rem; }
+  .checks { display: flex; flex-wrap: wrap; gap: .25rem 1.5rem; }
+  #crop { margin-top: .5rem; }
+
+  footer { color: var(--muted); font-size: .82rem; text-align: center; margin-top: 2.5rem; }
+  footer a { color: inherit; }
+
+  /* ---------- 窄螢幕：改成單欄，設定在上 ---------- */
+  @media (max-width: 960px) {
+    .layout { grid-template-columns: minmax(0, 1fr); }
+    .settings { order: -1; }
+    .preview { position: static; max-height: none; }
+    .empty { min-height: 260px; }
+  }
+  @media (max-width: 640px) {
+    .topbar { height: auto; position: static; }
+    .topbar .inner { flex-wrap: wrap; gap: 0 1rem; padding: .6rem 1rem 0; }
+    .brand small { display: none; }
+    nav.tabs { order: 3; width: 100%; height: 44px; }
+    .privacy { margin-left: auto; }
+    main { padding: 1rem 1rem 2.5rem; }
+    .card { padding: 1rem; }
+    .actions { margin: 1rem -1rem -1rem; padding: 1rem; }
+    .sheet .pair { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="inner">
+    <div class="brand"><b>Fold<span>line</span></b><small>把 PDF 拼成可以對摺裝訂的 A5 小冊子</small></div>
+    <nav class="tabs" role="tablist" aria-label="頁面">
+      <a href="#tool" role="tab" id="tab-tool" aria-controls="panel-tool" aria-selected="true">拼版工具</a>
+      <a href="#print" role="tab" id="tab-print" aria-controls="panel-print" aria-selected="false">列印說明</a>
+    </nav>
+    <div class="privacy" title="所有 PDF 處理都在你的瀏覽器內完成，不會上傳到任何伺服器；頁面載入後即使離線也能使用。">🔒 檔案只在你的瀏覽器處理，不會上傳</div>
+  </div>
+</header>
+
+<main>
+  <!-- ========== 分頁 1：拼版工具 ========== -->
+  <div id="panel-tool" role="tabpanel" aria-labelledby="tab-tool">
+    <div class="layout">
+
+      <!-- 左：預覽 -->
+      <section class="card preview" aria-labelledby="h-preview">
+        <div class="preview-head">
+          <h2 id="h-preview">頁序預覽</h2>
+          <span class="stats" id="stats"></span>
+        </div>
+
+        <div class="empty" id="empty">
+          <div class="ghost" aria-hidden="true"><span>8</span><span>1</span></div>
+          <p>從右側選擇 PDF 後，這裡會顯示每一張 A4 紙正反面的頁序。</p>
+          <p>還沒有檔案？<button class="linkbtn" id="useTest" type="button">載入測試用 PDF</button>（8 頁）看看效果。</p>
+        </div>
+
+        <div class="sheets" id="sheets"></div>
+        <p class="preview-note" id="previewNote" hidden></p>
+      </section>
+
+      <!-- 右：設定 -->
+      <div class="settings">
+        <section class="card" aria-labelledby="h-upload">
+          <h2 id="h-upload">選擇 PDF</h2>
+          <label class="drop" id="drop">
+            <input type="file" id="file" accept="application/pdf,.pdf">
+            <strong>拖放 PDF 到這裡，或點一下選擇檔案</strong>
+            <small>單一 PDF，最大 200 MB</small>
+          </label>
+          <div class="filebar" id="filebar" hidden>
+            <span class="badge" id="testBadge" hidden>預覽模式</span>
+            <label class="btn small" for="file">更換檔案</label>
+            <button class="small" id="cancel" type="button">取消</button>
+          </div>
+          <dl class="info" id="info" hidden>
+            <div class="wide"><dt>檔名</dt><dd id="i-name"></dd></div>
+            <div><dt>頁數</dt><dd id="i-pages"></dd></div>
+            <div><dt>第一頁尺寸</dt><dd id="i-size"></dd></div>
+            <div><dt>補空白頁</dt><dd id="i-blank"></dd></div>
+            <div><dt>需要 A4 紙</dt><dd id="i-sheets"></dd></div>
+          </dl>
+          <div class="msg error" id="error" role="alert" hidden></div>
+        </section>
+
+        <section class="card opts" aria-label="設定">
+
+          <div class="group">
+            <span class="group-title" id="lb-binding">裝訂方向</span>
+            <div class="seg" role="radiogroup" aria-labelledby="lb-binding">
+              <label><input type="radio" name="binding" value="ltr" checked><span>左翻<small>橫排、一般書</small></span></label>
+              <label><input type="radio" name="binding" value="rtl"><span>右翻<small>直排、日文漫畫</small></span></label>
+            </div>
+          </div>
+
+          <div class="group">
+            <span class="group-title" id="lb-duplex">雙面翻頁方式</span>
+            <div class="seg" role="radiogroup" aria-labelledby="lb-duplex">
+              <label><input type="radio" name="duplex" value="short" checked><span>短邊翻頁<small>家用印表機</small></span></label>
+              <label><input type="radio" name="duplex" value="long"><span>長邊翻頁<small>超商事務機</small></span></label>
+            </div>
+            <p class="hint">長邊翻頁時，輸出 PDF 的背面頁會整張轉 180°，看起來是倒的，這是正常的。</p>
+          </div>
+
+          <div class="group">
+            <span class="group-title">出血處理</span>
+            <div class="checks">
+              <label class="row"><input type="checkbox" id="useTrim"> 用 TrimBox 裁切</label>
+              <label class="row" id="cropSameRow"><input type="checkbox" id="cropSame" checked> 四邊相同</label>
+            </div>
+            <p class="hint" id="trimState" style="margin:0"></p>
+            <div id="crop">
+              <div class="crop" id="crop4">
+                <div><label for="cTop">上 mm</label><input type="number" id="cTop" min="0" step="0.5" value="0" inputmode="decimal"></div>
+                <div><label for="cRight">右 mm</label><input type="number" id="cRight" min="0" step="0.5" value="0" inputmode="decimal"></div>
+                <div><label for="cBottom">下 mm</label><input type="number" id="cBottom" min="0" step="0.5" value="0" inputmode="decimal"></div>
+                <div><label for="cLeft">左 mm</label><input type="number" id="cLeft" min="0" step="0.5" value="0" inputmode="decimal"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="group">
+            <label class="group-title" for="gutter">內側留白（裝訂邊）</label>
+            <div class="unit"><input type="number" id="gutter" min="0" step="0.5" value="0" inputmode="decimal"> mm</div>
+            <p class="hint">每一頁往外側（遠離摺線）推的距離，避免內容太靠近書背。</p>
+          </div>
+
+          <div class="group">
+            <label class="group-title" for="creep">疊紙補償（creep）</label>
+            <div class="unit"><input type="number" id="creep" min="0" step="0.05" value="0" inputmode="decimal"> mm／張</div>
+            <p class="hint">紙疊對摺後，越內層的紙書口越往外凸。第 k 張會往摺線多推 creep × (k−1)。一般影印紙約 0.1 mm。</p>
+          </div>
+
+          <div class="group">
+            <label class="group-title" for="padMode">補空白頁位置</label>
+            <select id="padMode">
+              <option value="end" selected>補在最後（預設）</option>
+              <option value="before-back">補在最後一頁之前（保留封底）</option>
+            </select>
+          </div>
+
+          <div class="group">
+            <label class="row"><input type="checkbox" id="fit"> 縮放至符合半張紙</label>
+            <label class="row"><input type="checkbox" id="foldMarks"> 印出摺線輔助標記</label>
+            <p class="hint">預設不縮放：頁面以原尺寸置中放在半張 A4（= A5）內。</p>
+          </div>
+
+          <div class="actions">
+            <button class="primary" id="go" type="button" disabled>產生小冊子 PDF</button>
+            <a class="btn ok" id="download" hidden>下載</a>
+            <p class="hint" id="testNote" style="text-align:center;margin:0" hidden>測試用 PDF 只用於預覽頁序。請上傳自己的 PDF 來產生小冊子。</p>
+            <div id="status" role="status" aria-live="polite"></div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========== 分頁 2：列印說明 ========== -->
+  <div id="panel-print" role="tabpanel" aria-labelledby="tab-print" class="guide" hidden>
+    <section class="card">
+      <h2>列印說明</h2>
+      <ol>
+        <li>紙張選 <b>A4</b>，縮放選 <b>100%／實際大小</b>，<b>不要</b>選「縮放至符合頁面」或「符合可列印範圍」，否則成品不是 A5 且會偏移。</li>
+        <li>
+          <b>雙面列印的翻頁方式要和拼版時選的模式一致：</b>
+          <ul>
+            <li>選「短邊翻頁」時：列印設定選<b>雙面、短邊裝訂（沿短邊翻）</b>。因為輸出是橫向頁面，短邊翻頁才會讓背面方向正確。</li>
+            <li>選「長邊翻頁」時：列印設定選<b>雙面、長邊裝訂（沿長邊翻）</b>。超商（例如 7-11）的多功能事務機通常只有長邊選項，請選這個模式。</li>
+          </ul>
+        </li>
+        <li>不同印表機驅動程式、超商系統對「長邊／短邊」的名稱和定義可能不同（有的叫「翻轉短邊」「上下翻頁」），<b>建議先試印一張確認</b>。</li>
+        <li>大多數家用印表機印不到紙張邊緣，滿版出血的設計在邊緣會留下白邊，這是正常現象。</li>
+        <li>依頁序疊好（第 1 張在最外面），整疊對摺，用<b>長臂釘書機</b>沿對摺線釘兩針。</li>
+      </ol>
+
+      <p class="callout">先印出一張對摺，確認<b>第 1 頁的背面是第 2 頁</b>、而且<b>上下方向正確</b>，再大量列印。</p>
+    </section>
+  </div>
+
+
+  <footer>
+    Foldline · MIT License · 使用 <a href="https://pdf-lib.js.org/" rel="noopener">pdf-lib</a> 與 <a href="https://mozilla.github.io/pdf.js/" rel="noopener">pdf.js</a>（已內建，不需網路）
+  </footer>
+</main>
+
+<script src="vendor/pdf-lib.min.js"></script>
+<script src="imposition.js"></script>
+<script src="booklet.js"></script>
+<script src="thumbs.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

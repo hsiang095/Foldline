@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>Foldline 單元測試</title>
+<style>
+  body { font: 14px/1.6 system-ui, sans-serif; margin: 2rem; color: #222; }
+  .ok { color: #1a7f37; } .fail { color: #c62828; }
+  li { margin: .15rem 0; } code { background: #f3f3f3; padding: 0 .3em; }
+</style>
+</head>
+<body>
+<h1>Foldline 拼版單元測試</h1>
+<p id="summary">執行中…</p>
+<ul id="list"></ul>
+<script src="../imposition.js"></script>
+<script src="imposition.test.js"></script>
+<script>
+  var r = window.FoldlineTestResults;
+  var s = document.getElementById('summary');
+  s.textContent = (r.passed === r.total ? 'PASS ' : 'FAIL ') + r.summary;
+  s.className = r.passed === r.total ? 'ok' : 'fail';
+  var ul = document.getElementById('list');
+  r.results.forEach(function (t) {
+    var li = document.createElement('li');
+    li.className = t.ok ? 'ok' : 'fail';
+    li.textContent = (t.ok ? '✓ ' : '✗ ') + t.name + (t.ok ? '' : ' — ' + t.error);
+    ul.appendChild(li);
+  });
+</script>
+</body>
+</html>
